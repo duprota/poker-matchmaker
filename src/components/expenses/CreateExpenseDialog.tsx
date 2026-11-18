@@ -1,27 +1,13 @@
-import { useState, useMemo, useEffect } from "react";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerFooter,
-} from "@/components/ui/drawer";
+import { useState, useMemo, useEffect, type ReactNode } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useCreateExpense, useEditExpense, type ExpenseWithSplits } from "@/hooks/useExpenses";
 import { useGamePlayers } from "@/hooks/useGamePlayers";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Users, Equal, Percent, LayoutGrid, DollarSign } from "lucide-react";
+import { Check, Equal, Percent, LayoutGrid, DollarSign, X } from "lucide-react";
 
 type SplitMode = "equal" | "percentage" | "parts" | "direct";
 
@@ -30,6 +16,20 @@ interface CreateExpenseDialogProps {
   onOpenChange: (open: boolean) => void;
   expense?: ExpenseWithSplits;
 }
+
+const Section = ({ n, title, children, right }: { n: number; title: string; children: ReactNode; right?: ReactNode }) => (
+  <section className="space-y-3">
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-xs text-primary">{n}</span>
+        {title}
+      </h3>
+      {right}
+    </div>
+    {children}
+  </section>
+);
+
 
 export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpenseDialogProps) => {
   const [description, setDescription] = useState("");
@@ -244,7 +244,7 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
             <Input
               type="number"
               inputMode="numeric"
-              className="h-8"
+              className="h-11 text-base"
               placeholder="ex: 10"
               value={totalParts}
               onChange={(e) => setTotalParts(e.target.value)}
@@ -259,7 +259,7 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
 
           return (
             <div key={pid} className="flex items-center gap-2">
-              <span className="text-sm min-w-[70px] truncate">
+              <span className="text-sm w-24 shrink-0 truncate">
                 {player?.name}
               </span>
               <div className="flex items-center gap-1 flex-1">
@@ -267,7 +267,7 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
                   type="number"
                   inputMode={splitMode === "parts" ? "numeric" : "decimal"}
                   step={splitMode === "direct" ? "0.01" : "1"}
-                  className="h-8"
+                  className="h-11 text-base"
                   value={customAmounts[pid] ?? ""}
                   onChange={(e) =>
                     setCustomAmounts((prev) => ({
@@ -298,158 +298,177 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
     );
   };
 
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open || typeof window === "undefined" || !window.visualViewport) return;
+    const vv = window.visualViewport;
+    const update = () => setViewportHeight(vv.height);
+    update();
+    vv.addEventListener("resize", update);
+    return () => vv.removeEventListener("resize", update);
+  }, [open]);
+
+  const recentGames = useMemo(() => {
+    const list = games.slice(0, 10);
+    if (gameId && !list.some((g) => g.id === gameId)) {
+      const g = games.find((x) => x.id === gameId);
+      if (g) list.unshift(g);
+    }
+    return list;
+  }, [games, gameId]);
+
+  const formatGame = (g: { name: string | null; date: string }) =>
+    g.name || new Date(g.date).toLocaleDateString("pt-BR");
+
+  const chip = (active: boolean) =>
+    `shrink-0 min-h-11 px-3.5 rounded-full border text-sm font-medium transition-colors active:scale-[0.97] ${
+      active
+        ? "bg-primary text-primary-foreground border-primary"
+        : "bg-card text-foreground border-border hover:bg-accent"
+    }`;
+
+  const close = (value: boolean) => { if (!mutation.isPending) onOpenChange(value); };
+  const missing = !description.trim() ? "Informe a descrição"
+    : amount <= 0 ? "Informe o valor"
+    : !paidByPlayerId ? "Escolha quem pagou"
+    : selectedPlayers.length === 0 ? "Escolha quem divide"
+    : !splitValidation.valid ? "Ajuste a divisão" : "";
+
   return (
-    <Drawer open={open} onOpenChange={value => { if (!mutation.isPending) onOpenChange(value); }}>
-      <DrawerContent className="max-h-[85vh]">
-        <DrawerHeader>
-          <DrawerTitle className="bg-gradient-to-r from-primary via-secondary-foreground to-accent-foreground bg-clip-text text-transparent">
-            {expense ? 'Editar despesa' : 'New Expense'}
-          </DrawerTitle>
-        </DrawerHeader>
-
-        <div className="overflow-y-auto px-4 space-y-5 pb-2">
-          {/* Description */}
-          <div className="space-y-1.5">
-            <Label>Description</Label>
-            <Input
-              placeholder="e.g. Pizza & drinks"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          {/* Total amount */}
-          <div className="space-y-1.5">
-            <Label>Total amount (R$)</Label>
-            <Input
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              placeholder="0.00"
-              value={totalAmount}
-              onChange={(e) => setTotalAmount(e.target.value)}
-            />
-          </div>
-
-          {/* Link to game */}
-          <div className="space-y-1.5">
-            <Label>Link to game (optional)</Label>
-            <Select
-              value={gameId ?? "none"}
-              onValueChange={(v) => { setGameId(v === "none" ? null : v); setSelectedPlayers([]); setPaidByPlayerId(''); setCustomAmounts({}); }}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="No game" />
-              </SelectTrigger>
-              <SelectContent className="bg-card border border-border shadow-lg [&_[role=option]]:bg-card" style={{ backgroundColor: 'hsl(222.2 84% 4.9%)' }}>
-                <SelectItem value="none">None</SelectItem>
-                {games.map((g) => (
-                  <SelectItem key={g.id} value={g.id}>
-                    {g.name || new Date(g.date).toLocaleDateString("en-US")}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Paid by */}
-          <div className="space-y-1.5">
-            <Label>Paid by</Label>
-            <Select value={paidByPlayerId} onValueChange={setPaidByPlayerId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select who paid" />
-              </SelectTrigger>
-              <SelectContent className="bg-card border border-border shadow-lg [&_[role=option]]:bg-card" style={{ backgroundColor: 'hsl(222.2 84% 4.9%)' }}>
-                {payerOptions.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Participants */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label className="flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5" />
-                Participants
-              </Label>
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={selectAll}>
-                Select all
+    <DialogPrimitive.Root open={open} onOpenChange={close}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          style={viewportHeight ? { height: viewportHeight } : undefined}
+          className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] flex-col bg-background sm:inset-auto sm:left-1/2 sm:top-1/2 sm:h-auto sm:max-h-[90vh] sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl"
+        >
+          <header className="flex items-center justify-between border-b border-border px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+            <DialogPrimitive.Title className="text-lg font-semibold">
+              {expense ? "Editar despesa" : "Nova despesa"}
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Close asChild>
+              <Button variant="ghost" size="icon" aria-label="Fechar" disabled={mutation.isPending}>
+                <X className="h-5 w-5" />
               </Button>
-            </div>
-            <div className="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto">
-              {availablePlayers.map((p) => {
-                const isSelected = selectedPlayers.includes(p.id);
-                return (
-                  <div
-                    key={p.id}
-                    onClick={() => togglePlayer(p.id)}
-                    className={`relative p-3 rounded-lg cursor-pointer transition-all duration-150 text-sm font-medium ${
-                      isSelected
-                        ? "bg-primary text-primary-foreground shadow-md"
-                        : "bg-card hover:bg-accent border border-border"
-                    }`}
+            </DialogPrimitive.Close>
+          </header>
+
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 space-y-7">
+            <Section n={1} title="O que foi e quanto custou">
+              <Input
+                className="h-12 text-base"
+                placeholder="Ex.: Pizza e bebidas"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
+              />
+              <div className="relative">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg text-muted-foreground">R$</span>
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  placeholder="0,00"
+                  className="h-14 pl-12 text-2xl font-semibold tabular-nums"
+                  value={totalAmount}
+                  onChange={(e) => setTotalAmount(e.target.value)}
+                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
+                />
+              </div>
+            </Section>
+
+            <Section n={2} title="Jogo (opcional)">
+              <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+                {[{ id: null as string | null, label: "Sem jogo" }, ...recentGames.map((g) => ({ id: g.id as string | null, label: formatGame(g) }))].map((g) => (
+                  <button
+                    key={g.id ?? "none"}
+                    type="button"
+                    className={chip(gameId === g.id)}
+                    onClick={() => {
+                      if (gameId === g.id) return;
+                      setGameId(g.id); setSelectedPlayers([]); setPaidByPlayerId(""); setCustomAmounts({});
+                    }}
                   >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+              {gameId && <p className="text-xs text-muted-foreground">Mostrando apenas jogadores desse jogo.</p>}
+            </Section>
+
+            <Section n={3} title="Quem pagou">
+              <div className="flex flex-wrap gap-2">
+                {payerOptions.map((p) => (
+                  <button key={p.id} type="button" className={chip(paidByPlayerId === p.id)} onClick={() => setPaidByPlayerId(p.id)}>
                     {p.name}
-                    {isSelected && (
-                      <Check className="absolute top-2 right-2 w-3.5 h-3.5" />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  </button>
+                ))}
+              </div>
+            </Section>
+
+            <Section
+              n={4}
+              title={`Quem divide${selectedPlayers.length ? ` (${selectedPlayers.length})` : ""}`}
+              right={
+                <Button
+                  variant="ghost" size="sm" className="h-9 text-xs"
+                  onClick={() => selectedPlayers.length === availablePlayers.length ? setSelectedPlayers([]) : selectAll()}
+                >
+                  {selectedPlayers.length === availablePlayers.length && availablePlayers.length > 0 ? "Limpar" : "Todos"}
+                </Button>
+              }
+            >
+              <div className="flex flex-wrap gap-2">
+                {availablePlayers.map((p) => {
+                  const on = selectedPlayers.includes(p.id);
+                  return (
+                    <button key={p.id} type="button" aria-pressed={on} className={`${chip(on)} inline-flex items-center gap-1.5`} onClick={() => togglePlayer(p.id)}>
+                      {on && <Check className="h-4 w-4" />}
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </Section>
+
+            {selectedPlayers.length > 0 && amount > 0 && (
+              <Section n={5} title="Como dividir">
+                <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1">
+                  {([
+                    ["equal", "Igual", Equal],
+                    ["percentage", "%", Percent],
+                    ["parts", "Partes", LayoutGrid],
+                    ["direct", "R$", DollarSign],
+                  ] as const).map(([v, label, Icon]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => { if (v !== splitMode) { setSplitMode(v); setCustomAmounts({}); setTotalParts(""); } }}
+                      className={`flex min-h-11 items-center justify-center gap-1 rounded-lg text-sm font-medium transition-colors ${
+                        splitMode === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="rounded-xl border border-border bg-card p-3">{renderSplitInputs()}</div>
+              </Section>
+            )}
           </div>
 
-          {/* Split section */}
-          {selectedPlayers.length > 0 && amount > 0 && (
-            <div className="space-y-3 rounded-lg border border-border p-3 bg-card">
-              {/* Split mode selector */}
-              <div className="space-y-1.5">
-                <Label className="text-sm font-medium">Modo de divisão</Label>
-                <ToggleGroup
-                  type="single"
-                  value={splitMode}
-                  onValueChange={(v) => { if (v) { setSplitMode(v as SplitMode); setCustomAmounts({}); setTotalParts(''); } }}
-                  className="justify-start"
-                >
-                  <ToggleGroupItem value="equal" aria-label="Igual" className="text-xs gap-1 px-2.5">
-                    <Equal className="w-3.5 h-3.5" />
-                    Igual
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="percentage" aria-label="Percentual" className="text-xs gap-1 px-2.5">
-                    <Percent className="w-3.5 h-3.5" />
-                    %
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="parts" aria-label="Partes" className="text-xs gap-1 px-2.5">
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                    Partes
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="direct" aria-label="Valor direto" className="text-xs gap-1 px-2.5">
-                    <DollarSign className="w-3.5 h-3.5" />
-                    R$
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </div>
-
-              {renderSplitInputs()}
-            </div>
-          )}
-        </div>
-
-        <DrawerFooter>
-          {mutation.error && <p role="alert" className="text-sm text-destructive">{mutation.error.message}</p>}
-          <Button
-            className="w-full"
-            disabled={!isValid || mutation.isPending}
-            onClick={handleSubmit}
-          >
-            {mutation.isPending ? 'Saving...' : expense ? 'Salvar alterações' : 'Create Expense'}
-          </Button>
-        </DrawerFooter>
-      </DrawerContent>
-    </Drawer>
+          <footer className="border-t border-border bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2">
+            <p role={mutation.error ? "alert" : undefined} className={`min-h-5 text-center text-xs ${mutation.error ? "text-destructive" : "text-muted-foreground"}`}>
+              {mutation.error ? mutation.error.message : missing}
+            </p>
+            <Button className="h-12 w-full text-base" disabled={!isValid || mutation.isPending} onClick={handleSubmit}>
+              {mutation.isPending ? "Salvando..." : expense ? "Salvar alterações" : `Criar despesa${amount > 0 ? ` · R$ ${amount.toFixed(2)}` : ""}`}
+            </Button>
+          </footer>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 };
