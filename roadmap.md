@@ -1,6 +1,7 @@
 # Roadmap
-- [ ] Reabrir jogos pela interface com reconciliação de rankings e finanças
-- [ ] Editar despesas existentes preservando pagamentos e corrigindo saldos
+- [x] Reabrir jogos pela interface com reconciliação de rankings e finanças; operações financeiras verificadas em transação isolada revertida
+- [x] Editar despesas existentes preservando pagamentos e corrigindo saldos; formulário preenchido e falha preservando rascunho verificados no celular
+- [ ] Verificar salvamento autenticado ponta a ponta na interface: sessão de teste indisponível no Supabase externo
 - [x] Permitir correção de buy-in após saída e após encerramento, com confirmação e totais consistentes
 - [x] Verificar correções, falhas e efeitos financeiros em partida isolada removida após teste; partidas reais preservadas
 - [x] Unificar registro e correção de saída em janela estável, com Zerou, confirmação e erro preservado
