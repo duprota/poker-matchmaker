@@ -20,6 +20,7 @@ export type Database = {
           updated_at: string | null
           window_size: number
         }
+        ComputedFields: never
         Insert: {
           id?: string
           updated_at?: string | null
@@ -46,6 +47,7 @@ export type Database = {
           sos_multiplier: number
           tier: string | null
         }
+        ComputedFields: never
         Insert: {
           base_points: number
           created_at?: string | null
@@ -107,6 +109,7 @@ export type Database = {
           name: string
           persistence: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           code: string
@@ -140,6 +143,7 @@ export type Database = {
           instance_name: string | null
           session_timeout_minutes: number
         }
+        ComputedFields: never
         Insert: {
           api_url?: string | null
           bot_trigger?: string
@@ -174,6 +178,7 @@ export type Database = {
           session_id: string | null
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           direction: string
@@ -216,6 +221,7 @@ export type Database = {
           last_activity_at: string
           started_by_phone: string | null
         }
+        ComputedFields: never
         Insert: {
           context_messages?: Json | null
           created_at?: string
@@ -244,6 +250,7 @@ export type Database = {
           id: string
           player_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -291,6 +298,7 @@ export type Database = {
           paid_by_player_id: string
           total_amount: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -342,6 +350,7 @@ export type Database = {
           metadata: Json | null
           player_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           created_at?: string | null
@@ -415,6 +424,7 @@ export type Database = {
           special_hands_count: number | null
           total_rebuys: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           final_result?: number | null
@@ -481,6 +491,7 @@ export type Database = {
           updated_at: string
           worker_token: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           cursor?: number
@@ -528,6 +539,7 @@ export type Database = {
           payment_status: string | null
           to_player_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string | null
@@ -599,6 +611,7 @@ export type Database = {
           started_at: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           date?: string
@@ -642,6 +655,7 @@ export type Database = {
           player_id: string | null
           role: Database["public"]["Enums"]["group_member_role"]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           group_id?: string | null
@@ -690,6 +704,7 @@ export type Database = {
           manager_id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -718,6 +733,7 @@ export type Database = {
           player_id: string
           settlement_item_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -791,6 +807,7 @@ export type Database = {
           snapshot_at: string
           total_rebuys_game: number
         }
+        ComputedFields: never
         Insert: {
           game_id: string
           id?: string
@@ -847,9 +864,10 @@ export type Database = {
           id: string
           is_active: boolean
           lost_at: string | null
-          metadata: Json
+          metadata: NonNullable<Json>
           player_id: string
         }
+        ComputedFields: never
         Insert: {
           badge_code: string
           conquered_at?: string
@@ -857,7 +875,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           lost_at?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           player_id: string
         }
         Update: {
@@ -867,7 +885,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           lost_at?: string | null
-          metadata?: Json
+          metadata?: NonNullable<Json>
           player_id?: string
         }
         Relationships: [
@@ -910,6 +928,7 @@ export type Database = {
           to_player_id: string
           vote_type: Database["public"]["Enums"]["player_vote_type"]
         }
+        ComputedFields: never
         Insert: {
           comment?: string | null
           created_at?: string
@@ -951,6 +970,7 @@ export type Database = {
           sample_size: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           delta?: number
           player_id: string
@@ -994,6 +1014,7 @@ export type Database = {
           sigma_before: number
           skill_score_after: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           game_id: string
@@ -1057,6 +1078,7 @@ export type Database = {
           skill_score: number | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           archetype?: string | null
           avatar_url?: string | null
@@ -1101,6 +1123,7 @@ export type Database = {
           player_id: string
           value: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1149,6 +1172,7 @@ export type Database = {
           id: string
           role: Database["public"]["Enums"]["user_role"] | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id: string
@@ -1171,6 +1195,7 @@ export type Database = {
           settlement_id: string
           to_player_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -1234,6 +1259,7 @@ export type Database = {
           id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1258,6 +1284,7 @@ export type Database = {
           name: string | null
           score_atp: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -1290,7 +1317,10 @@ export type Database = {
         Returns: Json
       }
       promote_to_manager: { Args: { user_id: string }; Returns: undefined }
-      refresh_pending_settlements: { Args: never; Returns: undefined }
+      refresh_pending_settlements: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       retry_reconciliation: { Args: { p_job_id: string }; Returns: undefined }
     }
     Enums: {
