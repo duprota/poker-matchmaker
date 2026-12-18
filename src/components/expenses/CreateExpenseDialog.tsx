@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Equal, Percent, LayoutGrid, DollarSign, X } from "lucide-react";
 
-type SplitMode = "equal" | "percentage" | "parts" | "direct";
+import { calculateExpenseSplits, expenseSplitsMatch, parseExpenseNumber, type SplitMode } from "./expenseDistribution";
 
 interface CreateExpenseDialogProps {
   open: boolean;
@@ -73,10 +73,14 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
 
   const availablePlayers = useMemo(() => {
     if (gameId && gamePlayers.length > 0) {
-      return gamePlayers.map((gp) => ({ id: gp.playerId, name: gp.playerName }));
+      const players = gamePlayers.map((gp) => ({ id: gp.playerId, name: gp.playerName }));
+      for (const split of expense?.expense_splits ?? []) {
+        if (!players.some(p => p.id === split.player_id)) players.push({ id: split.player_id, name: split.player?.name ?? "Participante" });
+      }
+      return players;
     }
     return allPlayers;
-  }, [gameId, gamePlayers, allPlayers]);
+  }, [gameId, gamePlayers, allPlayers, expense]);
 
   const payerOptions = useMemo(() => {
     if (gameId && gamePlayers.length > 0) {
@@ -108,41 +112,11 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
     setSelectedPlayers(availablePlayers.map((p) => p.id));
   };
 
-  const amount = parseFloat(totalAmount) || 0;
-  const equalShare = selectedPlayers.length > 0
-    ? Number((amount / selectedPlayers.length).toFixed(2))
-    : 0;
-
-  const totalPartsNumber = parseFloat(totalParts) || 0;
-
-  const splits = useMemo(() => {
-    if (splitMode === "equal") {
-      const cents = Math.round(amount * 100);
-      const base = Math.floor(cents / selectedPlayers.length);
-      return selectedPlayers.map((pid, i) => ({ player_id: pid, amount: (base + (i < cents % selectedPlayers.length ? 1 : 0)) / 100 }));
-    }
-    if (splitMode === "percentage") {
-      return selectedPlayers.map((pid) => {
-        const pct = parseFloat(customAmounts[pid] || "0");
-        return { player_id: pid, amount: Number((amount * pct / 100).toFixed(2)) };
-      });
-    }
-    if (splitMode === "parts") {
-      const assignedParts = selectedPlayers.reduce(
-        (sum, pid) => sum + (parseFloat(customAmounts[pid] || "0") || 0), 0
-      );
-      const divisor = totalPartsNumber > 0 ? totalPartsNumber : (assignedParts > 0 ? assignedParts : 1);
-      return selectedPlayers.map((pid) => {
-        const playerParts = parseFloat(customAmounts[pid] || "0") || 0;
-        return { player_id: pid, amount: Number((amount * playerParts / divisor).toFixed(2)) };
-      });
-    }
-    // direct
-    return selectedPlayers.map((pid) => ({
-      player_id: pid,
-      amount: parseFloat(customAmounts[pid] || "0"),
-    }));
-  }, [splitMode, selectedPlayers, equalShare, customAmounts, amount, totalPartsNumber]);
+  const amount = parseExpenseNumber(totalAmount);
+  const equalShare = selectedPlayers.length > 0 ? Number((amount / selectedPlayers.length).toFixed(2)) : 0;
+  const totalPartsNumber = parseExpenseNumber(totalParts);
+  const splits = useMemo(() => calculateExpenseSplits(splitMode, amount, selectedPlayers, customAmounts, totalPartsNumber),
+    [splitMode, amount, selectedPlayers, customAmounts, totalPartsNumber]);
 
   const customTotal = splits.reduce((sum, s) => sum + s.amount, 0);
 
@@ -152,9 +126,9 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
 
     if (splitMode === "percentage") {
       const pctSum = selectedPlayers.reduce(
-        (sum, pid) => sum + (parseFloat(customAmounts[pid] || "0") || 0), 0
+        (sum, pid) => sum + (parseExpenseNumber(customAmounts[pid] || "0") || 0), 0
       );
-      const valid = Math.abs(pctSum - 100) < 0.1;
+      const valid = Math.abs(pctSum - 100) < 0.000001;
       return {
         valid,
         message: `Total: ${pctSum.toFixed(1)}% / 100%`,
@@ -163,12 +137,12 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
 
     if (splitMode === "parts") {
       const assignedParts = selectedPlayers.reduce(
-        (sum, pid) => sum + (parseFloat(customAmounts[pid] || "0") || 0), 0
+        (sum, pid) => sum + (parseExpenseNumber(customAmounts[pid] || "0") || 0), 0
       );
       if (totalPartsNumber <= 0) {
         return { valid: false, message: "Informe o total de partes" };
       }
-      const valid = assignedParts > 0 && Math.abs(assignedParts - totalPartsNumber) < 0.1;
+      const valid = assignedParts > 0 && Math.abs(assignedParts - totalPartsNumber) < 0.000001;
       return {
         valid,
         message: `Atribuídas: ${assignedParts} / ${totalPartsNumber} partes`,
@@ -176,25 +150,25 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
     }
 
     // direct
-    const valid = Math.abs(customTotal - amount) < 0.02;
+    const valid = expenseSplitsMatch(amount, splits);
     return {
       valid,
       message: `Total: R$ ${customTotal.toFixed(2)} / R$ ${amount.toFixed(2)}`,
     };
-  }, [splitMode, selectedPlayers, customAmounts, customTotal, amount, totalPartsNumber]);
+  }, [splitMode, selectedPlayers, customAmounts, customTotal, amount, totalPartsNumber, splits]);
 
   const isValid =
     description.trim() &&
     amount > 0 &&
     paidByPlayerId &&
     selectedPlayers.length > 0 &&
-    splitValidation.valid;
+    splitValidation.valid && expenseSplitsMatch(amount, splits);
 
   const handleSubmit = () => {
     if (!isValid) return;
     mutation.mutate(
       {
-        description,
+        description: description.trim(),
         total_amount: amount,
         paid_by_player_id: paidByPlayerId,
         game_id: gameId,
@@ -264,7 +238,8 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
               </span>
               <div className="flex items-center gap-1 flex-1">
                 <Input
-                  type="number"
+                  type="text"
+                  aria-label={`Parte de ${player?.name ?? "participante"}`}
                   inputMode={splitMode === "parts" ? "numeric" : "decimal"}
                   step={splitMode === "direct" ? "0.01" : "1"}
                   className="h-11 text-base"
@@ -354,10 +329,12 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
             </DialogPrimitive.Close>
           </header>
 
-          <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 space-y-7">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 space-y-7">
+            {expense && <p className="text-sm text-muted-foreground">Corrija o valor da despesa, quem participa e a parte de cada pessoa. Os pagamentos já realizados serão preservados.</p>}
             <Section n={1} title="O que foi e quanto custou">
               <Input
                 className="h-12 text-base"
+                aria-label="Descrição da despesa"
                 placeholder="Ex.: Pizza e bebidas"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -366,9 +343,9 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
               <div className="relative">
                 <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg text-muted-foreground">R$</span>
                 <Input
-                  type="number"
+                  type="text"
+                  aria-label="Valor total da despesa"
                   inputMode="decimal"
-                  step="0.01"
                   placeholder="0,00"
                   className="h-14 pl-12 text-2xl font-semibold tabular-nums"
                   value={totalAmount}
@@ -419,13 +396,13 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
                 </Button>
               }
             >
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {availablePlayers.map((p) => {
                   const on = selectedPlayers.includes(p.id);
                   return (
-                    <button key={p.id} type="button" aria-pressed={on} className={`${chip(on)} inline-flex items-center gap-1.5`} onClick={() => togglePlayer(p.id)}>
-                      {on && <Check className="h-4 w-4" />}
+                    <button key={p.id} type="button" aria-pressed={on} className={`${chip(on)} flex w-full items-center justify-between gap-2 rounded-lg text-left`} onClick={() => togglePlayer(p.id)}>
                       {p.name}
+                      {on && <Check className="h-4 w-4 shrink-0" />}
                     </button>
                   );
                 })}
@@ -444,6 +421,8 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
                     <button
                       key={v}
                       type="button"
+                      aria-label={v === "equal" ? "Divisão igual" : v === "percentage" ? "Divisão por porcentagem" : v === "parts" ? "Divisão por partes" : "Valores por participante"}
+                      aria-pressed={splitMode === v}
                       onClick={() => { if (v !== splitMode) { setSplitMode(v); setCustomAmounts({}); setTotalParts(""); } }}
                       className={`flex min-h-11 items-center justify-center gap-1 rounded-lg text-sm font-medium transition-colors ${
                         splitMode === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
@@ -455,6 +434,8 @@ export const CreateExpenseDialog = ({ open, onOpenChange, expense }: CreateExpen
                   ))}
                 </div>
                 <div className="rounded-xl border border-border bg-card p-3">{renderSplitInputs()}</div>
+                <p className="text-sm font-medium" aria-live="polite">Distribuído: R$ {customTotal.toFixed(2)} de R$ {amount.toFixed(2)}</p>
+                {!expenseSplitsMatch(amount, splits) && <p className="text-sm text-destructive">A soma das partes deve ser exatamente igual ao valor da despesa, sem valores negativos.</p>}
               </Section>
             )}
           </div>

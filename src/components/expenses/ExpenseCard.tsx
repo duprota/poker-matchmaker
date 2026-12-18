@@ -36,7 +36,7 @@ export const ExpenseCard = ({ expense, onDelete, onEdit }: ExpenseCardProps) => 
             <span className="font-bold text-base tabular-nums">
               R$ {Number(expense.total_amount).toFixed(2)}
             </span>
-            <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" title="Editar despesa" aria-label={`Editar despesa ${expense.description}`} onClick={onEdit}><Pencil className="w-4 h-4" /></Button>
+            <Button variant="outline" size="sm" className="h-10 gap-1.5" title="Editar valor e divisão" aria-label={`Editar despesa ${expense.description}`} onClick={onEdit}><Pencil className="w-4 h-4" />Editar</Button>
             <Button
               variant="ghost"
               size="icon"
